@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pitch Bench — FNF Soundfont Maker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --bg: #0d0d14;
+    --bg2: #15151f;
+    --panel: #191922;
+    --line: #2a2a38;
+    --key-black: #201c2e;
+    --ink: #ece9f5;
+    --ink-dim: #8d8aa3;
+    --pitch-up: #ff5d73;
+    --pitch-down: #4fd6c7;
+    --root: #ffd23f;
+    --mono: 'JetBrains Mono', 'Courier New', monospace;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(circle at 15% 0%, #1c1830 0%, transparent 45%),
+      radial-gradient(circle at 85% 100%, #150f24 0%, transparent 40%),
+      var(--bg);
+    color:var(--ink);
+    font-family: 'Space Grotesk', 'Segoe UI', sans-serif;
+    min-height:100vh;
+  }
+  @font-face{
+    font-family:'Space Grotesk';
+    src:local('Space Grotesk');
+  }
+
+  .wrap{max-width:980px;margin:0 auto;padding:36px 20px 80px;}
+
+  header{margin-bottom:34px;}
+  .eyebrow{
+    font-family:var(--mono);
+    font-size:11px;
+    letter-spacing:.18em;
+    color:var(--pitch-down);
+    text-transform:uppercase;
+    margin-bottom:10px;
+  }
+  h1{
+    font-size:clamp(32px,6vw,52px);
+    margin:0 0 8px;
+    line-height:1.02;
+    letter-spacing:-0.02em;
+  }
+  h1 em{
+    font-style:normal;
+    background:linear-gradient(90deg,var(--pitch-up),var(--root));
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+  }
+  .sub{color:var(--ink-dim);font-size:15px;max-width:560px;line-height:1.5;}
+
+  /* Pitch strip signature element */
+  .pitchstrip{
+    display:flex;
+    align-items:flex-end;
+    gap:2px;
+    height:46px;
+    margin:26px 0 8px;
+  }
+  .pitchstrip i{
+    flex:1;
+    background:var(--line);
+    border-radius:2px 2px 0 0;
+    transition:background .15s;
+  }
+
+  nav.modes{
+    display:flex;
+    gap:8px;
+    margin:28px 0 22px;
+    border-bottom:1px solid var(--line);
+  }
+  nav.modes button{
+    appearance:none;border:none;background:none;
+    color:var(--ink-dim);
+    font-family:inherit;font-size:14px;font-weight:600;
+    padding:12px 4px 14px;
+    margin-right:22px;
+    cursor:pointer;
+    border-bottom:2px solid transparent;
+    letter-spacing:.02em;
+  }
+  nav.modes button.active{color:var(--ink);border-bottom-color:var(--pitch-up);}
+  nav.modes button:hover{color:var(--ink);}
+  nav.modes .tag{
+    font-family:var(--mono);
+    font-size:9px;
+    color:var(--bg);
+    background:var(--pitch-down);
+    padding:1px 6px;
+    border-radius:8px;
+    margin-left:7px;
+    vertical-align:2px;
+    letter-spacing:.05em;
+  }
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:26px;
+    margin-bottom:20px;
+  }
+  .panel h2{margin:0 0 4px;font-size:17px;}
+  .panel .hint{color:var(--ink-dim);font-size:13px;margin:0 0 20px;line-height:1.5;}
+
+  .row{display:flex;gap:14px;flex-wrap:wrap;align-items:center;}
+
+  button.action{
+    appearance:none;border:1px solid var(--line);
+    background:var(--bg2);color:var(--ink);
+    font-family:inherit;font-weight:600;font-size:14px;
+    padding:11px 20px;border-radius:9px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:8px;
+    transition:transform .1s, border-color .15s;
+  }
+  button.action:hover{border-color:#42405a;}
+  button.action:active{transform:scale(.97);}
+  button.action:disabled{opacity:.35;cursor:not-allowed;}
+  button.action.primary{background:var(--pitch-up);border-color:var(--pitch-up);color:#1a0508;}
+  button.action.rec{background:#3a1620;border-color:#5c2231;color:var(--pitch-up);}
+  button.action.rec.on{background:var(--pitch-up);color:#1a0508;animation:pulse 1.1s infinite;}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,93,115,.5);}50%{box-shadow:0 0 0 8px rgba(255,93,115,0);}}
+
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--ink-dim);}
+  .dot.live{background:var(--pitch-up);}
+
+  select, input[type=text]{
+    background:var(--bg2);border:1px solid var(--line);color:var(--ink);
+    font-family:inherit;font-size:13px;padding:9px 12px;border-radius:8px;
+  }
+
+  label.field{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--ink-dim);font-family:var(--mono);text-transform:uppercase;letter-spacing:.05em;}
+
+  canvas#wave{
+    width:100%;height:80px;
+    background:var(--bg2);
+    border:1px solid var(--line);
+    border-radius:8px;
+    margin-top:18px;
+    display:block;
+  }
+
+  /* Note grid */
+  .keys{
+    display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(58px,1fr));
+    gap:8px;
+    margin-top:20px;
+  }
+  .key{
+    border:1px solid var(--line);
+    background:var(--bg2);
+    border-radius:8px;
+    padding:9px 6px;
+    text-align:center;
+    font-family:var(--mono);
+    position:relative;
+    cursor:pointer;
+    user-select:none;
+    transition:border-color .15s;
+  }
+  .key .name{font-size:12px;font-weight:700;display:block;}
+  .key .st{font-size:9px;color:var(--ink-dim);display:block;margin-top:2px;}
+  .key.root{border-color:var(--root);}
+  .key.root .name{color:var(--root);}
+  .key.up{border-color:rgba(255,93,115,.35);}
+  .key.down{border-color:rgba(79,214,199,.35);}
+  .key .status{
+    position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:50%;
+    background:var(--line);
+  }
+  .key.ready .status{background:var(--pitch-down);}
+  .key.playing{outline:2px solid var(--root);}
+  .key:hover{border-color:#54507a;}
+  .key .miniplay{
+    display:none;position:absolute;bottom:5px;right:6px;font-size:9px;color:var(--ink-dim);
+  }
+
+  .progresswrap{
+    height:6px;background:var(--bg2);border-radius:4px;overflow:hidden;margin-top:16px;
+    border:1px solid var(--line);
+  }
+  .progressbar{height:100%;width:0%;background:linear-gradient(90deg,var(--pitch-down),var(--root));transition:width .2s;}
+
+  .footer-actions{display:flex;justify-content:space-between;align-items:center;margin-top:20px;flex-wrap:wrap;gap:12px;}
+
+  .badge{
+    font-family:var(--mono);font-size:11px;color:var(--ink-dim);
+    background:var(--bg2);border:1px solid var(--line);padding:5px 10px;border-radius:20px;
+  }
+
+  .steps{display:flex;gap:10px;margin-bottom:6px;}
+  .steps span{
+    font-family:var(--mono);font-size:11px;color:var(--ink-dim);
+    padding:4px 10px;border:1px solid var(--line);border-radius:20px;
+  }
+  .steps span.done{color:var(--pitch-down);border-color:var(--pitch-down);}
+
+  .formats{
+    display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;
+    padding-top:18px;border-top:1px dashed var(--line);
+  }
+  .formats label{
+    display:flex;align-items:flex-start;gap:9px;
+    background:var(--bg2);border:1px solid var(--line);border-radius:9px;
+    padding:10px 12px;cursor:pointer;min-width:180px;flex:1;
+  }
+  .formats label:has(input:checked){border-color:var(--pitch-down);}
+  .formats input{margin-top:3px;accent-color:var(--pitch-down);}
+  .formats .fmtname{font-weight:700;font-size:13px;display:block;}
+  .formats .fmtnote{font-size:11.5px;color:var(--ink-dim);display:block;margin-top:2px;line-height:1.35;}
+
+  footer.sitefoot{
+    text-align:center;color:var(--ink-dim);font-size:12px;margin-top:40px;font-family:var(--mono);
+  }
+
+  ::selection{background:var(--pitch-up);color:#1a0508;}
+
+  @media (prefers-reduced-motion: reduce){
+    button.action.rec.on{animation:none;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">// soundfont utility for FL Studio & FNF charts</div>
+    <h1>Bend it <em>up</em>, bend it <em>down</em>.</h1>
+    <p class="sub">Record one hit, get a whole keyboard. Pitch Bench renders every note across your range and packs it into a drop-in sample set for FL Studio.</p>
+    <div class="pitchstrip" id="pitchstrip"></div>
+  </header>
+
+  <nav class="modes">
+    <button class="active" data-mode="auto">Auto pitch<span class="tag">easy</span></button>
+    <button data-mode="manual">Record every note</button>
+  </nav>
+
+  <!-- AUTO MODE -->
+  <section id="mode-auto">
+    <div class="panel">
+      <h2>1 · Capture the source hit</h2>
+      <p class="hint">Record or upload one clean sound — a stomp, a synth blip, a vocal chop. This becomes note zero; everything else is pitched from it.</p>
+      <div class="row">
+        <button class="action rec" id="recBtnAuto"><span class="dot" id="recDotAuto"></span> Record</button>
+        <button class="action" id="uploadBtnAuto">Upload file</button>
+        <input type="file" id="fileInputAuto" accept="audio/*" style="display:none">
+        <button class="action" id="playSrcAuto" disabled>▶ Preview</button>
+        <span class="badge" id="srcStatusAuto">no source yet</span>
+      </div>
+      <canvas id="wave"></canvas>
+    </div>
+
+    <div class="panel">
+      <h2>2 · Set the range</h2>
+      <p class="hint">Pick the root note (where your original recording sits) and how far up/down to stretch it.</p>
+      <div class="row">
+        <label class="field">Root note
+          <select id="rootNote"></select>
+        </label>
+        <label class="field">Octaves down
+          <select id="rangeDown">
+            <option value="1">1</option>
+            <option value="2" selected>2</option>
+            <option value="3">3</option>
+          </select>
+        </label>
+        <label class="field">Octaves up
+          <select id="rangeUp">
+            <option value="1">1</option>
+            <option value="2" selected>2</option>
+            <option value="3">3</option>
+          </select>
+        </label>
+        <label class="field">Step size
+          <select id="stepSize">
+            <option value="1" selected>Every semitone</option>
+            <option value="2">Every whole tone</option>
+            <option value="3">Every minor third (fast)</option>
+          </select>
+        </label>
+      </div>
+      <div class="footer-actions">
+        <button class="action primary" id="generateBtn" disabled>Generate pitched samples</button>
+        <span class="badge" id="genStatus"></span>
+      </div>
+      <div class="progresswrap"><div class="progressbar" id="genProgress"></div></div>
+    </div>
+
+    <div class="panel" id="autoResultsPanel" style="display:none">
+      <h2>3 · Preview &amp; export</h2>
+      <p class="hint">Click any tile to hear that pitch. Root note glows gold; reds are pitched up, teals pitched down.</p>
+      <div class="keys" id="autoKeys"></div>
+      <div class="formats" id="formatsAuto"></div>
+      <div class="footer-actions">
+        <button class="action primary" id="exportAutoBtn">Download soundfont (.zip)</button>
+        <span class="badge">Bundles everything you tick below into one .zip</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- MANUAL MODE -->
+  <section id="mode-manual" style="display:none">
+    <div class="panel">
+      <h2>Record every note by hand</h2>
+      <p class="hint">Pick your range below, then record a take for each key. No pitching happens automatically — what you record is exactly what plays.</p>
+      <div class="row">
+        <label class="field">Lowest note
+          <select id="manLow"></select>
+        </label>
+        <label class="field">Highest note
+          <select id="manHigh"></select>
+        </label>
+        <button class="action" id="buildManualGrid">Build key grid</button>
+      </div>
+    </div>
+
+    <div class="panel" id="manualPanel" style="display:none">
+      <div class="steps">
+        <span id="manCount">0 / 0 recorded</span>
+      </div>
+      <div class="keys" id="manualKeys"></div>
+      <div class="formats" id="formatsManual"></div>
+      <div class="footer-actions">
+        <button class="action primary" id="exportManualBtn">Download soundfont (.zip)</button>
+        <span class="badge">Bundles everything you tick below into one .zip</span>
+      </div>
+    </div>
+  </section>
+
+  <footer class="sitefoot">Everything runs locally in your browser — nothing is uploaded anywhere.</footer>
+</div>
+
+<script>
+const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+function midiToName(m){ return NOTE_NAMES[m%12] + (Math.floor(m/12)-1); }
+function nameOptionsHTML(selectedMidi){
+  let out = "";
+  for(let m=24; m<=96; m++){
+    out += `<option value="${m}" ${m===selectedMidi?"selected":""}>${midiToName(m)}</option>`;
+  }
+  return out;
+}
+
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+// ---------- shared helpers ----------
+function audioBufferToWav(buffer){
+  const numCh = buffer.numberOfChannels;
+  const sampleRate = buffer.sampleRate;
+  const length = buffer.length * numCh * 2 + 44;
+  const bufOut = new ArrayBuffer(length);
+  const view = new DataView(bufOut);
+  function writeStr(off,str){ for(let i=0;i<str.length;i++) view.setUint8(off+i, str.charCodeAt(i)); }
+  writeStr(0,"RIFF");
+  view.setUint32(4, length-8, true);
+  writeStr(8,"WAVE");
+  writeStr(12,"fmt ");
+  view.setUint32(16,16,true);
+  view.setUint16(20,1,true);
+  view.setUint16(22,numCh,true);
+  view.setUint32(24,sampleRate,true);
+  view.setUint32(28,sampleRate*numCh*2,true);
+  view.setUint16(32,numCh*2,true);
+  view.setUint16(34,16,true);
+  writeStr(36,"data");
+  view.setUint32(40, buffer.length*numCh*2, true);
+  let offset = 44;
+  const chans = [];
+  for(let c=0;c<numCh;c++) chans.push(buffer.getChannelData(c));
+  for(let i=0;i<buffer.length;i++){
+    for(let c=0;c<numCh;c++){
+      let s = Math.max(-1, Math.min(1, chans[c][i]));
+      view.setInt16(offset, s<0? s*0x8000 : s*0x7fff, true);
+      offset += 2;
+    }
+  }
+  return new Blob([bufOut], {type:"audio/wav"});
+}
+
+async function pitchShiftBuffer(sourceBuffer, semitones){
+  const rate = Math.pow(2, semitones/12);
+  const outLength = Math.max(1, Math.ceil(sourceBuffer.length / rate));
+  const ctx = new OfflineAudioContext(sourceBuffer.numberOfChannels, outLength, sourceBuffer.sampleRate);
+  const src = ctx.createBufferSource();
+  src.buffer = sourceBuffer;
+  src.playbackRate.value = rate;
+  src.connect(ctx.destination);
+  src.start(0);
+  return await ctx.startRendering();
+}
+
+function drawWave(canvas, buffer){
+  const ctx2d = canvas.getContext("2d");
+  const w = canvas.width = canvas.clientWidth * devicePixelRatio;
+  const h = canvas.height = canvas.clientHeight * devicePixelRatio;
+  ctx2d.clearRect(0,0,w,h);
+  if(!buffer) return;
+  const data = buffer.getChannelData(0);
+  const step = Math.ceil(data.length / w);
+  ctx2d.strokeStyle = "#ff5d73";
+  ctx2d.lineWidth = 1.5;
+  ctx2d.beginPath();
+  for(let x=0;x<w;x++){
+    let min=1,max=-1;
+    for(let i=0;i<step;i++){
+      const idx = x*step+i;
+      if(idx<data.length){
+        const v = data[idx];
+        if(v<min) min=v;
+        if(v>max) max=v;
+      }
+    }
+    const y1 = (1-(max+1)/2)*h;
+    const y2 = (1-(min+1)/2)*h;
+    ctx2d.moveTo(x,y1);
+    ctx2d.lineTo(x,y2);
+  }
+  ctx2d.stroke();
+}
+
+function playBuffer(buffer){
+  const src = audioCtx.createBufferSource();
+  src.buffer = buffer;
+  src.connect(audioCtx.destination);
+  src.start();
+  return src;
+}
+
+async function recordFromMic(onDone){
+  const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+  const chunks = [];
+  const rec = new MediaRecorder(stream);
+  rec.ondataavailable = e => chunks.push(e.data);
+  rec.onstop = async () => {
+    stream.getTracks().forEach(t=>t.stop());
+    const blob = new Blob(chunks);
+    const arr = await blob.arrayBuffer();
+    const buffer = await audioCtx.decodeAudioData(arr);
+    onDone(buffer);
+  };
+  rec.start();
+  return rec;
+}
+
+const FORMAT_INFO = [
+  { id:"sfz", label:"WAV + SFZ", note:"Raw samples with a text map. Widest compatibility (Decent Sampler, Sforzando, most samplers).", checked:true },
+  { id:"sf2", label:".sf2", note:"Real SoundFont 2 binary — one instrument, all your notes key-mapped, loads straight into FL's built-in SoundFont Player.", checked:true },
+  { id:"sf3", label:".sf3", note:"Same SF2 data, saved with the .sf3 extension. Honest caveat: true SF3 compresses audio with Ogg Vorbis, which needs an encoder your browser doesn't ship — this file is uncompressed underneath, just named for tools that expect .sf3.", checked:false },
+  { id:"sf4", label:".sf4", note:"Heads up: \u201cSF4\u201d isn\u2019t an established soundfont format. This just saves the same SF2 data under a .sf4 name in case a specific tool of yours looks for that extension.", checked:false },
+];
+
+function renderFormatPicker(containerId){
+  const el = document.getElementById(containerId);
+  el.innerHTML = "";
+  for(const f of FORMAT_INFO){
+    const label = document.createElement("label");
+    label.innerHTML = `<input type="checkbox" data-fmt="${f.id}" ${f.checked?"checked":""}>
+      <span><span class="fmtname">${f.label}</span><span class="fmtnote">${f.note}</span></span>`;
+    el.appendChild(label);
+  }
+}
+
+function getSelectedFormats(containerId){
+  const el = document.getElementById(containerId);
+  return Array.from(el.querySelectorAll("input[data-fmt]")).filter(i=>i.checked).map(i=>i.dataset.fmt);
+}
+
+// ---------- SF2 binary writer ----------
+class BinWriter{
+  constructor(){ this.parts = []; this.len = 0; }
+  _push(u8){ this.parts.push(u8); this.len += u8.length; }
+  u8(v){ this._push(new Uint8Array([v & 0xff])); }
+  u16(v){ const b = new Uint8Array(2); new DataView(b.buffer).setUint16(0, v, true); this._push(b); }
+  i16(v){ const b = new Uint8Array(2); new DataView(b.buffer).setInt16(0, v, true); this._push(b); }
+  u32(v){ const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, v >>> 0, true); this._push(b); }
+  str(s, len){ const b = new Uint8Array(len); for(let i=0;i<Math.min(s.length,len);i++) b[i] = s.charCodeAt(i); this._push(b); }
+  bytes(arr){ this._push(arr instanceof Uint8Array ? arr : new Uint8Array(arr)); }
+  toUint8Array(){
+    const out = new Uint8Array(this.len);
+    let off = 0;
+    for(const p of this.parts){ out.set(p, off); off += p.length; }
+    return out;
+  }
+}
+function concatU8(arrs){
+  let total = 0; for(const a of arrs) total += a.length;
+  const out = new Uint8Array(total); let off = 0;
+  for(const a of arrs){ out.set(a, off); off += a.length; }
+  return out;
+}
+function riffChunk(id, data){
+  const w = new BinWriter();
+  w.str(id, 4); w.u32(data.length); w.bytes(data);
+  if(data.length % 2 === 1) w.u8(0);
+  return w.toUint8Array();
+}
+function riffList(formType, data){
+  const w = new BinWriter();
+  w.str("LIST", 4); w.u32(4 + data.length); w.str(formType, 4); w.bytes(data);
+  if((4 + data.length) % 2 === 1) w.u8(0);
+  return w.toUint8Array();
+}
+
+function buildSF2Binary(results, rootMidi){
+  const midis = Object.keys(results).map(Number).sort((a,b)=>a-b);
+  const n = midis.length;
+
+  // --- sdta: sample data ---
+  const sampleW = new BinWriter();
+  const sampleInfo = [];
+  let cursor = 0;
+  for(const midi of midis){
+    const r = results[midi];
+    const data = r.buffer.getChannelData(0);
+    const start = cursor;
+    for(let i=0;i<data.length;i++){
+      let s = Math.max(-1, Math.min(1, data[i]));
+      sampleW.i16(s < 0 ? s*0x8000 : s*0x7fff);
+    }
+    cursor += data.length;
+    const end = cursor;
+    for(let i=0;i<46;i++) sampleW.i16(0); // safety padding
+    cursor += 46;
+    sampleInfo.push({ midi, start, end, rate: r.buffer.sampleRate, name: "n"+midi });
+  }
+  const smpl = riffChunk("smpl", sampleW.toUint8Array());
+  const sdtaList = riffList("sdta", smpl);
+
+  // --- INFO ---
+  const ifilData = new BinWriter(); ifilData.u16(2); ifilData.u16(1);
+  const ifil = riffChunk("ifil", ifilData.toUint8Array());
+  const isngData = new BinWriter(); isngData.str("EMU8000\0", 8);
+  const isng = riffChunk("isng", isngData.toUint8Array());
+  const inamStr = "Pitch Bench\0"; const inamPad = inamStr.length % 2 === 0 ? inamStr : inamStr+"\0";
+  const inamData = new BinWriter(); inamData.str(inamPad, inamPad.length);
+  const inam = riffChunk("INAM", inamData.toUint8Array());
+  const infoList = riffList("INFO", concatU8([ifil, isng, inam]));
+
+  // --- key ranges for instrument zones ---
+  const zones = midis.map((midi, i) => {
+    const lo = i===0 ? 0 : Math.floor((midis[i-1] + midi)/2) + 1;
+    const hi = i===n-1 ? 127 : Math.floor((midi + midis[i+1])/2);
+    return { midi, lo, hi };
+  });
+
+  // --- shdr ---
+  const shdrW = new BinWriter();
+  sampleInfo.forEach(s => {
+    shdrW.str(s.name, 20);
+    shdrW.u32(s.start); shdrW.u32(s.end);
+    shdrW.u32(s.start); shdrW.u32(s.end); // loop points (unused, harmless)
+    shdrW.u32(Math.round(s.rate));
+    shdrW.u8(s.midi); // original pitch
+    shdrW.u8(0); // pitch correction
+    shdrW.u16(0); // sample link
+    shdrW.u16(1); // monoSample
+  });
+  shdrW.str("EOS", 20); shdrW.u32(0);shdrW.u32(0);shdrW.u32(0);shdrW.u32(0);shdrW.u32(0);shdrW.u8(0);shdrW.u8(0);shdrW.u16(0);shdrW.u16(0);
+  const shdr = riffChunk("shdr", shdrW.toUint8Array());
+
+  // --- instrument generators/bags ---
+  const igenW = new BinWriter();
+  zones.forEach((z, i) => {
+    igenW.u16(43); igenW.u8(z.lo); igenW.u8(z.hi); // keyRange
+    igenW.u16(53); igenW.u16(i); // sampleID
+  });
+  igenW.u16(0); igenW.u16(0); // terminal
+  const igen = riffChunk("igen", igenW.toUint8Array());
+
+  const imodW = new BinWriter();
+  imodW.u16(0); imodW.u16(0); imodW.i16(0); imodW.u16(0); imodW.u16(0); // terminal
+  const imod = riffChunk("imod", imodW.toUint8Array());
+
+  const ibagW = new BinWriter();
+  zones.forEach((z, i) => { ibagW.u16(i*2); ibagW.u16(0); });
+  ibagW.u16(zones.length*2); ibagW.u16(0); // terminal
+  const ibag = riffChunk("ibag", ibagW.toUint8Array());
+
+  const instW = new BinWriter();
+  instW.str("PitchBench", 20); instW.u16(0);
+  instW.str("EOI", 20); instW.u16(zones.length);
+  const inst = riffChunk("inst", instW.toUint8Array());
+
+  // --- preset generators/bags ---
+  const pgenW = new BinWriter();
+  pgenW.u16(41); pgenW.u16(0); // instrument
+  pgenW.u16(0); pgenW.u16(0); // terminal
+  const pgen = riffChunk("pgen", pgenW.toUint8Array());
+
+  const pmodW = new BinWriter();
+  pmodW.u16(0); pmodW.u16(0); pmodW.i16(0); pmodW.u16(0); pmodW.u16(0); // terminal
+  const pmod = riffChunk("pmod", pmodW.toUint8Array());
+
+  const pbagW = new BinWriter();
+  pbagW.u16(0); pbagW.u16(0);
+  pbagW.u16(1); pbagW.u16(0); // terminal
+  const pbag = riffChunk("pbag", pbagW.toUint8Array());
+
+  const phdrW = new BinWriter();
+  phdrW.str("Pitch Bench", 20); phdrW.u16(0); phdrW.u16(0); phdrW.u16(0); phdrW.u32(0); phdrW.u32(0); phdrW.u32(0);
+  phdrW.str("EOP", 20); phdrW.u16(0); phdrW.u16(0); phdrW.u16(1); phdrW.u32(0); phdrW.u32(0); phdrW.u32(0);
+  const phdr = riffChunk("phdr", phdrW.toUint8Array());
+
+  const pdtaList = riffList("pdta", concatU8([phdr, pbag, pmod, pgen, inst, ibag, imod, igen, shdr]));
+
+  const sfbkData = concatU8([infoList, sdtaList, pdtaList]);
+  const w = new BinWriter();
+  w.str("RIFF", 4); w.u32(4 + sfbkData.length); w.str("sfbk", 4); w.bytes(sfbkData);
+  return new Blob([w.toUint8Array()], { type: "application/octet-stream" });
+}
+
+function buildSFZ(entries, rootMidi){
+  // entries: [{midi, filename}]
+  let out = "";
+  entries.sort((a,b)=>a.midi-b.midi);
+  for(let i=0;i<entries.length;i++){
+    const e = entries[i];
+    const lo = i===0 ? 0 : Math.ceil((entries[i-1].midi + e.midi)/2)+ (((entries[i-1].midi + e.midi) % 2===0)?0:0);
+    const loKey = i===0 ? 0 : entries[i-1].midi+1;
+    const hiKey = i===entries.length-1 ? 127 : entries[i+1] ? Math.floor((e.midi+entries[i+1].midi)/2) : 127;
+    out += `<region>\nsample=${e.filename}\nlokey=${i===0?0:loKey}\nhikey=${i===entries.length-1?127:hiKey}\npitch_keycenter=${e.midi}\n\n`;
+  }
+  return out;
+}
+
+function pitchstripInit(){
+  const strip = document.getElementById("pitchstrip");
+  const n = 60;
+  for(let i=0;i<n;i++){
+    const bar = document.createElement("i");
+    const h = 8 + Math.abs(Math.sin(i*0.35))*38 + (Math.random()*6);
+    bar.style.height = h+"px";
+    const mid = n/2;
+    if(i < mid-3) bar.style.background = "var(--pitch-down)";
+    else if(i > mid+3) bar.style.background = "var(--pitch-up)";
+    else bar.style.background = "var(--root)";
+    strip.appendChild(bar);
+  }
+}
+pitchstripInit();
+
+// ================= AUTO MODE =================
+let autoSourceBuffer = null;
+let autoRecorder = null;
+let autoResults = {}; // midi -> {buffer, name}
+let autoRootMidi = 60;
+
+const rootSelect = document.getElementById("rootNote");
+rootSelect.innerHTML = nameOptionsHTML(60);
+rootSelect.addEventListener("change", ()=> autoRootMidi = parseInt(rootSelect.value));
+
+document.getElementById("recBtnAuto").addEventListener("click", async function(){
+  const btn = this;
+  const dot = document.getElementById("recDotAuto");
+  if(!autoRecorder || autoRecorder.state !== "recording"){
+    try{
+      autoRecorder = await recordFromMic((buffer)=>{
+        autoSourceBuffer = buffer;
+        drawWave(document.getElementById("wave"), buffer);
+        document.getElementById("srcStatusAuto").textContent = "source captured — " + buffer.duration.toFixed(2)+"s";
+        document.getElementById("playSrcAuto").disabled = false;
+        document.getElementById("generateBtn").disabled = false;
+        btn.classList.remove("on");
+        dot.classList.remove("live");
+        btn.innerHTML = '<span class="dot" id="recDotAuto"></span> Record';
+      });
+      btn.classList.add("on");
+      dot.classList.add("live");
+      btn.innerHTML = '<span class="dot live"></span> Stop';
+    }catch(err){
+      alert("Couldn't access your microphone: " + err.message);
+    }
+  } else {
+    autoRecorder.stop();
+  }
+});
+
+document.getElementById("uploadBtnAuto").addEventListener("click", ()=> document.getElementById("fileInputAuto").click());
+document.getElementById("fileInputAuto").addEventListener("change", async function(){
+  const file = this.files[0];
+  if(!file) return;
+  const arr = await file.arrayBuffer();
+  autoSourceBuffer = await audioCtx.decodeAudioData(arr);
+  drawWave(document.getElementById("wave"), autoSourceBuffer);
+  document.getElementById("srcStatusAuto").textContent = file.name + " — " + autoSourceBuffer.duration.toFixed(2)+"s";
+  document.getElementById("playSrcAuto").disabled = false;
+  document.getElementById("generateBtn").disabled = false;
+});
+
+document.getElementById("playSrcAuto").addEventListener("click", ()=>{
+  if(autoSourceBuffer) playBuffer(autoSourceBuffer);
+});
+
+document.getElementById("generateBtn").addEventListener("click", async function(){
+  if(!autoSourceBuffer) return;
+  this.disabled = true;
+  const down = parseInt(document.getElementById("rangeDown").value)*12;
+  const up = parseInt(document.getElementById("rangeUp").value)*12;
+  const step = parseInt(document.getElementById("stepSize").value);
+  const genStatus = document.getElementById("genStatus");
+  const progress = document.getElementById("genProgress");
+  autoResults = {};
+
+  const semis = [];
+  for(let s=-down; s<=up; s+=step) semis.push(s);
+  if(!semis.includes(0)) semis.push(0);
+
+  let done = 0;
+  for(const s of semis){
+    const midi = autoRootMidi + s;
+    if(midi < 0 || midi > 127) { done++; continue; }
+    const shifted = s===0 ? autoSourceBuffer : await pitchShiftBuffer(autoSourceBuffer, s);
+    autoResults[midi] = { buffer: shifted, name: `note_${midi}_${midiToName(midi).replace("#","s")}.wav` };
+    done++;
+    progress.style.width = Math.round(done/semis.length*100)+"%";
+    genStatus.textContent = `rendering… ${done}/${semis.length}`;
+    await new Promise(r=>setTimeout(r,0));
+  }
+  genStatus.textContent = `done — ${Object.keys(autoResults).length} notes`;
+  this.disabled = false;
+  renderAutoKeys();
+  renderFormatPicker("formatsAuto");
+  document.getElementById("autoResultsPanel").style.display = "block";
+});
+
+function renderAutoKeys(){
+  const grid = document.getElementById("autoKeys");
+  grid.innerHTML = "";
+  const midis = Object.keys(autoResults).map(Number).sort((a,b)=>a-b);
+  for(const midi of midis){
+    const el = document.createElement("div");
+    el.className = "key ready " + (midi===autoRootMidi ? "root" : midi>autoRootMidi ? "up" : "down");
+    el.innerHTML = `<span class="name">${midiToName(midi)}</span><span class="st">${midi-autoRootMidi>=0?"+":""}${midi-autoRootMidi}st</span><span class="status"></span>`;
+    el.addEventListener("click", ()=>{
+      playBuffer(autoResults[midi].buffer);
+      el.classList.add("playing");
+      setTimeout(()=>el.classList.remove("playing"), 400);
+    });
+    grid.appendChild(el);
+  }
+}
+
+document.getElementById("exportAutoBtn").addEventListener("click", async ()=>{
+  await exportZip(autoResults, autoRootMidi, getSelectedFormats("formatsAuto"));
+});
+
+async function exportZip(results, rootMidi, formats){
+  if(!formats || formats.length===0){ alert("Tick at least one export format first."); return; }
+  const zip = new JSZip();
+  const folder = zip.folder("soundfont");
+  const readmeBits = [`This soundfont was made with Pitch Bench.\n`];
+
+  if(formats.includes("sfz")){
+    const entries = [];
+    for(const midi of Object.keys(results).map(Number)){
+      const r = results[midi];
+      const wavBlob = audioBufferToWav(r.buffer);
+      folder.file(r.name, wavBlob);
+      entries.push({midi, filename: r.name});
+    }
+    const sfz = buildSFZ(entries, rootMidi);
+    folder.file("map.sfz", sfz);
+    readmeBits.push(`WAV + map.sfz: drag map.sfz into a sampler that reads SFZ, like Decent Sampler or Sforzando (both free VSTs), or drop the WAVs straight into FPC as one-shots. Files are named note_<midi>_<note name>.wav.`);
+  }
+
+  let sf2Blob = null;
+  if(formats.includes("sf2") || formats.includes("sf3") || formats.includes("sf4")){
+    sf2Blob = await buildSF2Binary(results, rootMidi);
+  }
+  if(formats.includes("sf2")){
+    folder.file("soundfont.sf2", sf2Blob);
+    readmeBits.push(`soundfont.sf2: a real SoundFont2 file. Load it in FL Studio's built-in SoundFont Player (Add > select the plugin > browse to this file), or in any other SF2-compatible sampler.`);
+  }
+  if(formats.includes("sf3")){
+    folder.file("soundfont.sf3", sf2Blob);
+    readmeBits.push(`soundfont.sf3: same data as the .sf2 above, just saved under the .sf3 extension for tools that look for it by name. It is NOT Ogg Vorbis-compressed (that needs an encoder browsers don't include) — expect the same file size as the .sf2.`);
+  }
+  if(formats.includes("sf4")){
+    folder.file("soundfont.sf4", sf2Blob);
+    readmeBits.push(`soundfont.sf4: heads up — "SF4" isn't an official soundfont format. This is the same SF2 data saved under a .sf4 name in case a specific tool of yours expects that extension.`);
+  }
+
+  folder.file("README.txt", readmeBits.join("\n\n"));
+  const blob = await zip.generateAsync({type:"blob"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "soundfont.zip";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ================= MANUAL MODE =================
+document.getElementById("manLow").innerHTML = nameOptionsHTML(48);
+document.getElementById("manHigh").innerHTML = nameOptionsHTML(72);
+let manualResults = {};
+
+document.getElementById("buildManualGrid").addEventListener("click", ()=>{
+  const lo = parseInt(document.getElementById("manLow").value);
+  const hi = parseInt(document.getElementById("manHigh").value);
+  if(hi <= lo){ alert("Highest note must be above lowest note."); return; }
+  manualResults = {};
+  const grid = document.getElementById("manualKeys");
+  grid.innerHTML = "";
+  for(let midi=lo; midi<=hi; midi++){
+    const el = document.createElement("div");
+    el.className = "key";
+    el.dataset.midi = midi;
+    el.innerHTML = `<span class="name">${midiToName(midi)}</span><span class="st">tap to record</span><span class="status"></span>`;
+    let recorder = null;
+    el.addEventListener("click", async ()=>{
+      if(manualResults[midi] && !recorder){
+        // already recorded — play it, hold-click elsewhere to re-record via small delay logic
+        playBuffer(manualResults[midi].buffer);
+        el.classList.add("playing");
+        setTimeout(()=>el.classList.remove("playing"), 300);
+        return;
+      }
+      if(!recorder || recorder.state !== "recording"){
+        try{
+          el.querySelector(".st").textContent = "listening…";
+          el.style.borderColor = "var(--pitch-up)";
+          recorder = await recordFromMic((buffer)=>{
+            manualResults[midi] = { buffer, name: `note_${midi}_${midiToName(midi).replace("#","s")}.wav` };
+            el.classList.add("ready");
+            el.querySelector(".st").textContent = "recorded ✓";
+            el.style.borderColor = "";
+            updateManCount();
+          });
+        }catch(err){ alert("Mic error: "+err.message); }
+      } else {
+        recorder.stop();
+      }
+    });
+    grid.appendChild(el);
+  }
+  document.getElementById("manualPanel").style.display = "block";
+  renderFormatPicker("formatsManual");
+  updateManCount();
+});
+
+function updateManCount(){
+  const total = document.getElementById("manualKeys").children.length;
+  const done = Object.keys(manualResults).length;
+  document.getElementById("manCount").textContent = `${done} / ${total} recorded`;
+}
+
+document.getElementById("exportManualBtn").addEventListener("click", async ()=>{
+  if(Object.keys(manualResults).length === 0){ alert("Record at least one note first."); return; }
+  const midis = Object.keys(manualResults).map(Number);
+  const root = midis[Math.floor(midis.length/2)];
+  await exportZip(manualResults, root, getSelectedFormats("formatsManual"));
+});
+
+// ================= MODE SWITCH =================
+document.querySelectorAll("nav.modes button").forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    document.querySelectorAll("nav.modes button").forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+    const mode = btn.dataset.mode;
+    document.getElementById("mode-auto").style.display = mode==="auto" ? "block":"none";
+    document.getElementById("mode-manual").style.display = mode==="manual" ? "block":"none";
+  });
+});
+
+drawWave(document.getElementById("wave"), null);
+window.addEventListener("resize", ()=> drawWave(document.getElementById("wave"), autoSourceBuffer));
+</script>
+</body>
+</html>
